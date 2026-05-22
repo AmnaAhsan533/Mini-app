@@ -47,7 +47,7 @@ A worse choice would have been a heavy-stack architecture like Java with Spring 
 
 ## **3. One real edge case**
 
-**File:** `client/src/App.jsx` (or your entry file containing the `RecipeForm` component)
+**File:** `frontend/src/App.jsx`
 
 **Line target:** Inside the `handleSubmit` execution scope within `RecipeForm`.
 
@@ -56,7 +56,7 @@ A worse choice would have been a heavy-stack architecture like Java with Spring 
 **How it's handled:**
 
 ```javascript
-const fromLines = (str) => str.split('\n').map(s => s.trim()).filter(Boolean);
+15. const fromLines = (str) => str.split('\n').map(s => s.trim()).filter(Boolean);
 ```
 
 **What would happen without it:**
