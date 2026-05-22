@@ -1,97 +1,105 @@
-const express = require('express');
+const express  = require('express');
 const mongoose = require('mongoose');
-const cors = require('cors');
-const dotenv = require('dotenv');
-
-// Load environment variables
-dotenv.config();
+const cors     = require('cors');
+require('dotenv').config();
 
 const app = express();
 
-// Middleware
-app.use(cors());
-app.use(express.json()); // Allows Express to parse JSON data sent in request bodies
+// ── Middleware 
+app.use(cors({ origin: '*' }));
+app.use(express.json());
 
-// Connect to MongoDB Atlas
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('✅ Connected to MongoDB Atlas Cloud Database'))
-  .catch((err) => console.error('❌ Database connection error:', err));
+// ── Recipe Schema & Model 
+const recipeSchema = new mongoose.Schema(
+  {
+    title:       { type: String, required: true, trim: true },
+    description: { type: String, default: '' },
+    ingredients: { type: [String], default: [] },
+    steps:       { type: [String], default: [] },
+    cookTime:    { type: Number, default: 0 },
+    servings:    { type: Number, default: 1 },
+    tags:        { type: [String], default: [] },
+  },
+  { timestamps: true }
+);
 
-// Define Data Schema & Model
-const bookmarkSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  url: { type: String, required: true },
-  tags: [String],
-  isBroken: { type: Boolean, default: false }
-});
+// Full-text search index across title, description, tags
+recipeSchema.index({ title: 'text', description: 'text', tags: 'text' });
 
-const Bookmark = mongoose.model('Bookmark', bookmarkSchema);
+const Recipe = mongoose.model('Recipe', recipeSchema);
 
-// --- API ROUTES (CRUD) ---
+// ── Routes 
 
-// 1. GET ALL BOOKMARKS
-app.get('/bookmarks', async (req, res) => {
+// Health check
+app.get('/api/health', (_, res) => res.json({ ok: true }));
+
+// GET all recipes — optional ?q=search term
+app.get('/api/recipes', async (req, res) => {
   try {
-    const bookmarks = await Bookmark.find();
-    res.json(bookmarks); // Sends back the array of bookmarks as JSON
-  } catch (error) {
-    res.status(500).json({ message: 'Server error fetching data' });
+    const filter = req.query.q ? { $text: { $search: req.query.q } } : {};
+    const recipes = await Recipe.find(filter).sort({ createdAt: -1 });
+    res.json(recipes);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
-// 2. CREATE A BOOKMARK
-app.post('/bookmarks', async (req, res) => {
+// GET single recipe
+app.get('/api/recipes/:id', async (req, res) => {
   try {
-    const { title, url } = req.body;
-
-    // EDGE CASE GRACEFUL HANDLING: Validate URL structure before executing
-    try {
-      new URL(url); 
-    } catch (_) {
-      return res.status(400).json({ message: 'Malformed URL pattern provided.' });
-    }
-
-    // Advanced Feature: Automated Basic Tagging based on URL content
-    const calculatedTags = ['saved'];
-    if (url.includes('github.com')) calculatedTags.push('developer');
-    if (url.includes('youtube.com') || url.includes('netflix.com')) calculatedTags.push('entertainment');
-
-    // Advanced Feature: Auto link-checking check using native node fetch
-    let linkIsBroken = false;
-    try {
-      const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000) });
-      if (!response.ok) linkIsBroken = true;
-    } catch (e) {
-      linkIsBroken = true; // URL timed out or host unreachable
-    }
-
-    const newBookmark = new Bookmark({
-      title,
-      url,
-      tags: calculatedTags,
-      isBroken: linkIsBroken
-    });
-
-    const savedBookmark = await newBookmark.save();
-    res.status(201).json(savedBookmark);
-  } catch (error) {
-    res.status(500).json({ message: 'Server error creating item' });
+    const recipe = await Recipe.findById(req.params.id);
+    if (!recipe) return res.status(404).json({ error: 'Not found' });
+    res.json(recipe);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
-// 3. DELETE A BOOKMARK
-app.delete('/bookmarks/:id', async (req, res) => {
+// POST create
+app.post('/api/recipes', async (req, res) => {
   try {
-    const { id } = req.params;
-    await Bookmark.findByIdAndDelete(id);
-    res.json({ message: 'Bookmark successfully cleared' });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error dropping item' });
+    const recipe = await Recipe.create(req.body);
+    res.status(201).json(recipe);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 
-// Start listening for network traffic
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`🚀 Server successfully spinning on port ${PORT}`);
+// PUT update
+app.put('/api/recipes/:id', async (req, res) => {
+  try {
+    const recipe = await Recipe.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true, runValidators: true }
+    );
+    if (!recipe) return res.status(404).json({ error: 'Not found' });
+    res.json(recipe);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
+
+// DELETE
+app.delete('/api/recipes/:id', async (req, res) => {
+  try {
+    await Recipe.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Deleted' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── Connect DB then start server 
+mongoose
+  .connect(process.env.MONGO_URI)
+  .then(() => {
+    console.log('✅ MongoDB connected');
+    const PORT = process.env.PORT || 5000;
+    // '0.0.0.0' is required in Codespaces — 'localhost' won't be port-forwarded
+    app.listen(PORT, '0.0.0.0', () => console.log(`🚀 Server running on port ${PORT}`));
+  })
+  .catch(err => {
+    console.error('❌ DB connection failed:', err.message);
+    process.exit(1);
+  });
