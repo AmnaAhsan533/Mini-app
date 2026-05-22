@@ -77,15 +77,11 @@ I utilized an AI assistant across three primary stages of building this applicat
 
 **What I changed from the AI output & why:**
 
-The AI initially generated a standard CSS theme with modern browser fonts and rounded cards.
+The AI originally outputted a standard HTML <form onSubmit={e => { e.preventDefault(); ... }}> tag setup for the creation interface. I deliberately broke this down, replacing the <form> tag with a standard container <div> and moving the submission triggering handler directly onto the button's explicit onClick parameter. I did this for two crucial engineering reasons:
 
-I changed it to:
+**DOM Conflict Mitigation:** When both components were present in the virtual DOM simultaneously, hitting "Enter" in the global search bar header mistakenly triggered a submission event handler on the active recipe creation form.
 
-- `Courier New` monospace typography
-- Retro recipe card background: `rgb(250, 250, 194)`
-- Sharp `1px solid #1a1a1a` borders instead of rounded corners
-
-This made the UI feel intentionally retro and stylized instead of generic.
+**State Predictability:** The conventional HTML <form> approach introduces bubbling behaviors requiring careful placement of e.preventDefault(). Migrating the data payload assembly strictly onto a button element's onClick context provides a more deterministic, explicit control flow that is far easier to isolate and debug within the React state lifecycle.
 
 ## **5. Honest gap**
 
